@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -55,6 +56,7 @@ public final class MainActivity extends Activity {
     private static final long GEO_ATTEMPT_WINDOW_MILLIS = 60_000L;
     private static final String ROUTE_LIFECYCLE_PREFERENCES = "route_lifecycle";
     private static final String FINISHED_ROUTE_ID = "finishedRouteId";
+    private static final String PREFERRED_CITY_ID = "preferredCityId";
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private Spinner city;
@@ -75,6 +77,12 @@ public final class MainActivity extends Activity {
     private LinearLayout guestHistoryList;
     private ScrollView guestHistoryScroll;
     private TextView guestHistoryStatus;
+    private LinearLayout nizhnyModeSelection;
+    private LinearLayout customWalkCard;
+    private TextView filtersTitle;
+    private LinearLayout filters;
+    private Button nizhnyModeBackButton;
+    private boolean nizhnyCustomWalkMode;
     // Incremented on the UI thread. A late network response must not redraw a
     // route list that has since been refreshed for another route.
     private int guestHistoryRequestGeneration;
@@ -254,7 +262,62 @@ public final class MainActivity extends Activity {
         selectedFilters.setVisibility(View.GONE);
         content.addView(selectedFilters, new LinearLayout.LayoutParams(-1, UiKit.dp(this, 38)));
 
-        LinearLayout customWalkCard = new LinearLayout(this);
+        nizhnyModeSelection = new LinearLayout(this);
+        nizhnyModeSelection.setOrientation(LinearLayout.VERTICAL);
+        TextView nizhnyModeTitle = UiKit.label(this, "Выберите режим прогулки",
+                compact ? 21 : 23, UiKit.TEXT);
+        nizhnyModeTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        nizhnyModeTitle.setPadding(0, UiKit.dp(this, 2), 0, UiKit.dp(this, 10));
+        nizhnyModeSelection.addView(nizhnyModeTitle,
+                new LinearLayout.LayoutParams(-1, -2));
+
+        int modeCardWidthDp = Math.max(280,
+                getResources().getConfiguration().screenWidthDp - 40);
+        int modeCardHeight = UiKit.dp(this,
+                Math.round(modeCardWidthDp * 742f / 1878f));
+        ImageView customWalkModeCard = new ImageView(this);
+        customWalkModeCard.setImageResource(R.drawable.nizhny_custom_walk_mode);
+        customWalkModeCard.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        customWalkModeCard.setBackground(UiKit.rounded(0xFFF1FBF5, 22, this));
+        customWalkModeCard.setClipToOutline(true);
+        customWalkModeCard.setClickable(true);
+        customWalkModeCard.setFocusable(true);
+        customWalkModeCard.setContentDescription("Своя прогулка. Открыть генератор маршрута");
+        customWalkModeCard.setOnClickListener(view -> openNizhnyCustomWalkMode());
+        LinearLayout.LayoutParams customModeParams = new LinearLayout.LayoutParams(
+                -1, modeCardHeight);
+        customModeParams.bottomMargin = UiKit.dp(this, 12);
+        nizhnyModeSelection.addView(customWalkModeCard, customModeParams);
+
+        ImageView umaTurmanModeCard = new ImageView(this);
+        umaTurmanModeCard.setImageResource(R.drawable.nizhny_uma_turman_mode);
+        umaTurmanModeCard.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        umaTurmanModeCard.setBackground(UiKit.rounded(UiKit.GREEN_DARK, 22, this));
+        umaTurmanModeCard.setClipToOutline(true);
+        umaTurmanModeCard.setContentDescription("Ума Турман. Эксклюзивные экскурсии. Скоро");
+        LinearLayout.LayoutParams umaModeParams = new LinearLayout.LayoutParams(
+                -1, modeCardHeight);
+        umaModeParams.bottomMargin = UiKit.dp(this, 20);
+        nizhnyModeSelection.addView(umaTurmanModeCard, umaModeParams);
+        nizhnyModeSelection.setVisibility(View.GONE);
+        content.addView(nizhnyModeSelection, new LinearLayout.LayoutParams(-1, -2));
+
+        nizhnyModeBackButton = UiKit.button(this, "←  К выбору режимов", 0xFFF1FBF5,
+                UiKit.GREEN_DARK);
+        nizhnyModeBackButton.setTextSize(14);
+        nizhnyModeBackButton.setGravity(Gravity.CENTER_VERTICAL);
+        nizhnyModeBackButton.setMinHeight(0);
+        nizhnyModeBackButton.setMinWidth(0);
+        nizhnyModeBackButton.setElevation(0f);
+        nizhnyModeBackButton.setStateListAnimator(null);
+        nizhnyModeBackButton.setOnClickListener(view -> showNizhnyModeSelection());
+        nizhnyModeBackButton.setVisibility(View.GONE);
+        LinearLayout.LayoutParams nizhnyBackParams = new LinearLayout.LayoutParams(
+                -1, UiKit.dp(this, 44));
+        nizhnyBackParams.bottomMargin = UiKit.dp(this, 10);
+        content.addView(nizhnyModeBackButton, nizhnyBackParams);
+
+        customWalkCard = new LinearLayout(this);
         customWalkCard.setOrientation(LinearLayout.VERTICAL);
         customWalkCard.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 14),
                 UiKit.dp(this, 14), UiKit.dp(this, 14));
@@ -324,11 +387,11 @@ public final class MainActivity extends Activity {
         customCardParams.bottomMargin = UiKit.dp(this, 18);
         content.addView(customWalkCard, customCardParams);
 
-        TextView filtersTitle = UiKit.label(this, "Быстрые фильтры", compact ? 21 : 23, UiKit.TEXT);
+        filtersTitle = UiKit.label(this, "Быстрые фильтры", compact ? 21 : 23, UiKit.TEXT);
         filtersTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         filtersTitle.setPadding(0, 0, 0, UiKit.dp(this, 10));
         content.addView(filtersTitle);
-        LinearLayout filters = new LinearLayout(this);
+        filters = new LinearLayout(this);
         filters.setOrientation(LinearLayout.HORIZONTAL);
         filters.setBaselineAligned(false);
         durationFilterButton = addFilterButton(filters, "На 2 часа", UiKit.GREEN);
@@ -545,8 +608,7 @@ public final class MainActivity extends Activity {
         ViewCompat.requestApplyInsets(windowRoot);
 
         if (savedInstanceState != null) {
-            city.setSelection(savedInstanceState.getInt("city"));
-            citySelectedManually = savedInstanceState.getBoolean("citySelectedManually", false);
+            nizhnyCustomWalkMode = savedInstanceState.getBoolean("nizhnyCustomWalkMode", false);
             query.setText(savedInstanceState.getString("query", ""));
             result.setText(savedInstanceState.getString("result", ""));
             retryAllowedAtMillis = savedInstanceState.getLong("retryAllowedAtMillis", 0);
@@ -570,6 +632,7 @@ public final class MainActivity extends Activity {
         // walk, so it must never revive a route as READY. The preferences are
         // the sole durable source of route lifecycle state.
         restoreRouteState();
+        restoreCitySelection(savedInstanceState);
         editPointsButton.setEnabled(routeId != null && !currentRouteHasGroups());
         startWalkButton.setEnabled(routeId != null);
         mapButton.setEnabled(routeId != null);
@@ -585,6 +648,7 @@ public final class MainActivity extends Activity {
                 if (cityTouchInProgress) {
                     citySelectedManually = position != 0;
                     cityTouchInProgress = false;
+                    persistPreferredCity();
                 }
                 String selected = selectedCityId();
                 if (selected != null && startLat != null && startLon != null
@@ -686,6 +750,7 @@ public final class MainActivity extends Activity {
                     city.setSelection(cityPosition);
                 } else {
                     citySelectedManually = cityPosition != 0;
+                    persistPreferredCity();
                 }
                 if (cityMenu != null) cityMenu.dismiss();
             });
@@ -1321,6 +1386,7 @@ public final class MainActivity extends Activity {
         }
         out.putBoolean("routeLocationDirty", routeLocationDirty);
         out.putBoolean("queryEditMode", queryEditMode);
+        out.putBoolean("nizhnyCustomWalkMode", nizhnyCustomWalkMode);
         super.onSaveInstanceState(out);
     }
 
@@ -1343,7 +1409,7 @@ public final class MainActivity extends Activity {
                         PackageManager.PERMISSION_GRANTED) {
             requestCurrentLocation();
         } else {
-            city.setSelection(0);
+            if (!citySelectedManually) city.setSelection(0);
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION_REQUEST);
         }
@@ -1357,8 +1423,12 @@ public final class MainActivity extends Activity {
         for (int result : grantResults) granted |= result == PackageManager.PERMISSION_GRANTED;
         if (granted) requestCurrentLocation();
         else {
-            city.setSelection(0);
-            locationStatus.setText("Локация не определена. Выберите доступный город вручную.");
+            if (!citySelectedManually) city.setSelection(0);
+            if (citySelectedManually && selectedCityId() != null) {
+                showManualCity(selectedCityId());
+            } else {
+                locationStatus.setText("Локация не определена. Выберите доступный город вручную.");
+            }
         }
     }
 
@@ -1367,8 +1437,13 @@ public final class MainActivity extends Activity {
         boolean gpsEnabled = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
         boolean networkEnabled = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         if (!gpsEnabled && !networkEnabled) {
-            clearLocationToUnknown();
-            locationStatus.setText("Геопозиция выключена. Включите её или выберите город вручную.");
+            if (citySelectedManually && selectedCityId() != null) {
+                clearCoordinatesKeepingCity();
+                showManualCity(selectedCityId());
+            } else {
+                clearLocationToUnknown();
+                locationStatus.setText("Геопозиция выключена. Включите её или выберите город вручную.");
+            }
             return;
         }
         locationResolved = false;
@@ -1386,9 +1461,11 @@ public final class MainActivity extends Activity {
         if (cached != null) {
             String cachedCity = cityIdForLocation(cached.getLatitude(), cached.getLongitude());
             if (cachedCity != null) {
-                city.setSelection(cityPosition(cachedCity));
-                locationStatus.setText("Определён город: " + cityName(cachedCity) +
-                        ". Уточняем свежие координаты…");
+                if (!citySelectedManually) {
+                    city.setSelection(cityPosition(cachedCity));
+                    locationStatus.setText("Определён город: " + cityName(cachedCity) +
+                            ". Уточняем свежие координаты…");
+                }
             }
         }
         locationListener = new LocationListener() {
@@ -1440,8 +1517,13 @@ public final class MainActivity extends Activity {
                 locationListener = null;
             }
             locationButton.setEnabled(true);
-            clearLocationToUnknown();
-            locationStatus.setText("Нет разрешения на геопозицию. Выберите город вручную.");
+            if (citySelectedManually && selectedCityId() != null) {
+                clearCoordinatesKeepingCity();
+                showManualCity(selectedCityId());
+            } else {
+                clearLocationToUnknown();
+                locationStatus.setText("Нет разрешения на геопозицию. Выберите город вручную.");
+            }
         }
     }
 
@@ -1566,6 +1648,31 @@ public final class MainActivity extends Activity {
         city.setSelection(0);
     }
 
+    private void restoreCitySelection(Bundle savedInstanceState) {
+        if (savedInstanceState != null) {
+            city.setSelection(savedInstanceState.getInt("city"));
+            citySelectedManually = savedInstanceState.getBoolean("citySelectedManually", false);
+            return;
+        }
+        String cityId = getPreferences(MODE_PRIVATE).getString(PREFERRED_CITY_ID, null);
+        int position = cityPosition(cityId);
+        if (position > 0) {
+            city.setSelection(position);
+            citySelectedManually = true;
+        }
+    }
+
+    private void persistPreferredCity() {
+        SharedPreferences.Editor editor = getPreferences(MODE_PRIVATE).edit();
+        String cityId = selectedCityId();
+        if (citySelectedManually && cityId != null) {
+            editor.putString(PREFERRED_CITY_ID, cityId);
+        } else {
+            editor.remove(PREFERRED_CITY_ID);
+        }
+        editor.apply();
+    }
+
     private String selectedCityId() {
         int position = city.getSelectedItemPosition();
         if (position == 1) return "tula";
@@ -1620,10 +1727,87 @@ public final class MainActivity extends Activity {
         cityPicker.setBackground(unknown
                 ? UiKit.bordered(0xFFFDF4F4, 0xFFE7A2A2, 24, this)
                 : UiKit.rounded(0xF7FFFFFF, 24, this));
-        if (heroImage != null) {
-            heroImage.setVisibility(city.getSelectedItemPosition() == cityPosition("moscow")
-                    ? View.VISIBLE : View.GONE);
+        updateHeroBanner(selectedCityId());
+        updateCityModeUi();
+    }
+
+    private void openNizhnyCustomWalkMode() {
+        if (!"nizhny_novgorod".equals(selectedCityId())) return;
+        nizhnyCustomWalkMode = true;
+        updateCityModeUi();
+    }
+
+    private void showNizhnyModeSelection() {
+        if (!"nizhny_novgorod".equals(selectedCityId())) return;
+        nizhnyCustomWalkMode = false;
+        View focused = getCurrentFocus();
+        if (focused != null) {
+            focused.clearFocus();
+            InputMethodManager keyboard = (InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(focused.getWindowToken(), 0);
         }
+        updateCityModeUi();
+    }
+
+    private void updateCityModeUi() {
+        if (nizhnyModeSelection == null || customWalkCard == null
+                || filtersTitle == null || filters == null) return;
+        boolean nizhny = "nizhny_novgorod".equals(selectedCityId());
+        if (!nizhny) nizhnyCustomWalkMode = false;
+        boolean selectingMode = nizhny && !nizhnyCustomWalkMode;
+        nizhnyModeSelection.setVisibility(selectingMode ? View.VISIBLE : View.GONE);
+        nizhnyModeBackButton.setVisibility(nizhny && nizhnyCustomWalkMode
+                ? View.VISIBLE : View.GONE);
+        customWalkCard.setVisibility(selectingMode ? View.GONE : View.VISIBLE);
+        filtersTitle.setVisibility(selectingMode ? View.GONE : View.VISIBLE);
+        filters.setVisibility(selectingMode ? View.GONE : View.VISIBLE);
+        if (result != null) result.setVisibility(selectingMode ? View.GONE : View.VISIBLE);
+    }
+
+    @Override public void onBackPressed() {
+        if ("nizhny_novgorod".equals(selectedCityId()) && nizhnyCustomWalkMode) {
+            showNizhnyModeSelection();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void updateHeroBanner(String cityId) {
+        if (heroImage == null) return;
+        if ("moscow".equals(cityId)) {
+            heroImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            heroImage.setImageResource(R.drawable.moscow_hero);
+            heroImage.setVisibility(View.VISIBLE);
+            return;
+        }
+        if ("nizhny_novgorod".equals(cityId)) {
+            heroImage.setScaleType(ImageView.ScaleType.MATRIX);
+            heroImage.setImageResource(R.drawable.nizhny_novgorod_hero);
+            heroImage.setVisibility(View.VISIBLE);
+            heroImage.post(this::fitNizhnyNovgorodBanner);
+            return;
+        }
+        heroImage.setVisibility(View.GONE);
+    }
+
+    private void fitNizhnyNovgorodBanner() {
+        if (heroImage == null || !"nizhny_novgorod".equals(selectedCityId())
+                || heroImage.getDrawable() == null || heroImage.getWidth() <= 0
+                || heroImage.getHeight() <= 0) return;
+        int drawableWidth = heroImage.getDrawable().getIntrinsicWidth();
+        int drawableHeight = heroImage.getDrawable().getIntrinsicHeight();
+        if (drawableWidth <= 0 || drawableHeight <= 0) return;
+        // Preserve the prepared wide composition: the light area stays on the
+        // left and the Kremlin remains fully visible on the right. The small
+        // upward shift clears the logo area and extends the white fade below.
+        float scale = (float) heroImage.getWidth() / drawableWidth;
+        float scaledHeight = drawableHeight * scale;
+        float dy = -scaledHeight * 0.12f;
+        Matrix matrix = new Matrix();
+        matrix.setScale(scale, scale);
+        matrix.postTranslate(0f, dy);
+        heroImage.setImageMatrix(matrix);
     }
 
     private void markRouteLocationDirty() {

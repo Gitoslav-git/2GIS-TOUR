@@ -51,7 +51,7 @@ jobs:
             exit 1
           fi
           mkdir -p app/src/main/assets
-          if ! printf '%s' "$DGIS_SDK_KEY_BASE64" | base64 --decode > app/src/main/assets/dgissdk.key; then
+          if ! printf '%s' "$DGIS_SDK_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > app/src/main/assets/dgissdk.key; then
             rm -f app/src/main/assets/dgissdk.key
             echo "::error::DGIS_SDK_KEY_BASE64 is not valid Base64"
             exit 1

@@ -51,6 +51,11 @@ class CreateRoute(StrictModel):
         return stripped
 
 
+class CreateCuratedRoute(StrictModel):
+    startLocation: StartLocation | None = None
+    deviceSessionId: UUID | None = None
+
+
 InterestConcept = Literal[
     "ARCHITECTURE", "HISTORIC_PLACES", "LANDMARKS", "MUSEUMS", "PARKS",
     "VIEWPOINTS", "RELIGIOUS_PLACES", "STREET_ART", "UNUSUAL_PLACES",
@@ -367,6 +372,9 @@ class Route(StrictModel):
     routeId: UUID
     routeVersion: int
     status: Literal["READY", "ACTIVE", "COMPLETED", "STOPPED"]
+    routeType: Literal["GENERATED", "CURATED"] = "GENERATED"
+    curatedExcursionId: str | None = None
+    title: str | None = None
     cityId: str
     query: str
     filters: Filters
@@ -375,7 +383,8 @@ class Route(StrictModel):
     startLat: float | None = Field(default=None, ge=-90, le=90)
     startLon: float | None = Field(default=None, ge=-180, le=180)
     startSource: Literal[
-        "USER_GEO", "TEXT_ANCHOR", "CITY_NO_GEO_OVERRIDE", "CITY_CENTER", "LEGACY",
+        "USER_GEO", "TEXT_ANCHOR", "CITY_NO_GEO_OVERRIDE", "CITY_CENTER",
+        "CURATED_START", "LEGACY",
     ] = "LEGACY"
     maxWalkingMinutes: int | None = Field(default=None, ge=1, le=120)
     planningStatus: Literal["SUCCESS", "DEGRADED"] = "SUCCESS"

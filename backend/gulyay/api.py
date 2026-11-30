@@ -17,13 +17,15 @@ from fastapi.responses import JSONResponse, Response
 
 from .catalog import (CatalogPlaceProvider, PlaceCatalog, bundled_manual_overrides,
                       bundled_seed_paths)
+from .curated import (CuratedExcursionInvalid, CuratedExcursionNotFound,
+                      build_curated_route)
 from .geo import (DgisGeoProvider, GeoAuthenticationError, GeoConstraintNotFound,
                   GeoInvalidResponse, GeoPlaceNotFound, GeoRateLimited,
                   GeoUnavailable)
 from .intent import (IntentAuthenticationError, IntentInvalidResponse,
                      IntentNeedsClarification, IntentUnavailable,
                      OpenAIIntentProvider, configured_model, interpret)
-from .models import (City, CreateRoute, GuestHistoryItem, InsertSuggestedPlaceRequest,
+from .models import (City, CreateCuratedRoute, CreateRoute, GuestHistoryItem, InsertSuggestedPlaceRequest,
                      InsertSuggestedPlaceResponse, PartnerOfferResponse, PlaceSummary,
                      QueryPreview, RecommendationDecision, RecommendationSelection,
                      Route, RouteRevision, StartWalk, WalkAction, WalkPosition,
@@ -274,6 +276,51 @@ def create_route(request: Request, payload: CreateRoute, x_device_session: UUID 
     return route
 
 
+@app.post("/v1/curated-excursions/{excursion_id}/routes", response_model=Route)
+def create_curated_route(
+        request: Request,
+        excursion_id: str,
+        payload: CreateCuratedRoute,
+        x_device_session: UUID | None = Header(default=None),
+        x_request_id: UUID | None = Header(default=None),
+        geo: DgisGeoProvider = Depends(get_geo_provider),
+        repository: RouteRepository = Depends(get_route_repository),
+) -> Route | JSONResponse:
+    request_id = str(x_request_id) if x_request_id else None
+    if (payload.deviceSessionId is None or x_device_session is None
+            or payload.deviceSessionId != x_device_session):
+        return failure("UNAUTHORIZED", "Укажите гостевую сессию", 401, request_id)
+    cache_key = (x_device_session, x_request_id) if x_request_id else None
+    with STATE_LOCK:
+        if cache_key and cache_key in IDEMPOTENT_ROUTES:
+            return IDEMPOTENT_ROUTES[cache_key]
+    limited = _client_rate_limit(x_device_session, request_id, request)
+    if limited:
+        return limited
+    try:
+        ensure_routing = getattr(geo, "ensure_routing_configured", geo.ensure_configured)
+        ensure_routing()
+        route = build_curated_route(excursion_id, payload, geo)
+    except CuratedExcursionNotFound:
+        return failure("CURATED_EXCURSION_NOT_FOUND", "Экскурсия не найдена", 404, request_id)
+    except CuratedExcursionInvalid:
+        return failure("CURATED_EXCURSION_INVALID", "Каталог экскурсий повреждён", 500, request_id)
+    except GeoRouteNotFound:
+        return failure("ROUTE_NOT_FOUND", "2ГИС не нашёл пешеходный путь между точками", 422,
+                       request_id)
+    except (GeoAuthenticationError, GeoRateLimited, GeoInvalidResponse, GeoUnavailable) as exc:
+        return dgis_failure(exc, request_id)
+    source = CreateRoute(
+        cityId=route.cityId, query=route.query, filters=route.filters,
+        startLocation=payload.startLocation, deviceSessionId=x_device_session,
+    )
+    repository.save_new(route, x_device_session, source)
+    with STATE_LOCK:
+        if cache_key:
+            IDEMPOTENT_ROUTES[cache_key] = route
+    return route
+
+
 @app.get("/v1/routes/history", response_model=dict[str, list[GuestHistoryItem]])
 def guest_route_history(x_device_session: UUID | None = Header(default=None),
                         x_request_id: UUID | None = Header(default=None),
@@ -286,7 +333,7 @@ def guest_route_history(x_device_session: UUID | None = Header(default=None),
         latest_walk = repository.latest_walk_for_route(x_device_session, route.routeId)
         items.append(GuestHistoryItem(
             routeId=route.routeId, routeVersion=route.routeVersion, cityId=route.cityId,
-            title=route.points[0].name if route.points else "Маршрут по городу",
+            title=route.title or (route.points[0].name if route.points else "Маршрут по городу"),
             totalMinutes=route.totalMinutes, pointCount=len(route.points), updatedAt=updated_at,
             walkStatus=(latest_walk.session.status if latest_walk else None),
         ))
@@ -437,6 +484,8 @@ def get_partner_offer(
     )
     if route is None:
         return failure("VERSION_CONFLICT", "Версия маршрута недоступна", 409)
+    if route.routeType == "CURATED":
+        return PartnerOfferResponse(status="NONE", offer=None)
     moment = datetime.now(timezone.utc)
     context = _recommendation_context(state, route, moment)
     if context is None:
@@ -580,6 +629,9 @@ def insert_walk_suggested_place(
     if route_state is None:
         return failure("NOT_FOUND", "Маршрут не найден", 404, request_id)
     current, source = route_state
+    if current.routeType == "CURATED":
+        return failure("CURATED_ROUTE_IMMUTABLE", "Точки готовой экскурсии нельзя изменять", 409,
+                       request_id)
     if (_accepted_recommendation(
             state, payload.partnerBrandId, payload.dgisPlaceId)
             and any(point.placeId == payload.dgisPlaceId for point in current.points)):
@@ -869,6 +921,9 @@ def revise_route(request: Request, route_id: UUID, revision: RouteRevision,
     if state is None:
         return failure("NOT_FOUND", "Маршрут не найден", 404, request_id)
     current, source = state
+    if current.routeType == "CURATED":
+        return failure("CURATED_ROUTE_IMMUTABLE", "Точки готовой экскурсии нельзя изменять", 409,
+                       request_id)
     if revision.baseVersion != current.routeVersion:
         return failure("VERSION_CONFLICT", "Маршрут уже изменён", 409, request_id,
                        {"currentVersion": current.routeVersion})

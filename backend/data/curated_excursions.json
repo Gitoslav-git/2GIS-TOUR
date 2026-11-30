@@ -1,0 +1,56 @@
+{
+  "excursions": [
+    {
+      "excursionId": "drunken-route",
+      "title": "Пьяный маршрут",
+      "cityId": "nizhny_novgorod",
+      "description": "Авторская прогулка по барам Нижнего Новгорода с Владимиром Кристовским",
+      "stops": [
+        {
+          "placeId": "curated:drunken-route:city-policeman",
+          "name": "Скульптура «Городовой»",
+          "lat": 56.325846,
+          "lon": 44.004659
+        },
+        {
+          "placeId": "curated:drunken-route:russian-gingerbread",
+          "name": "Русский пряник",
+          "address": "Нижний Новгород, Большая Покровская улица, 2/1",
+          "lat": 56.325469,
+          "lon": 44.005609,
+          "coordinateVerification": "exact_address_map_object; pending confirmation through deployed 2GIS provider"
+        },
+        {
+          "placeId": "curated:drunken-route:rock-bar",
+          "name": "Рок-бар",
+          "lat": 56.323972,
+          "lon": 44.004035
+        },
+        {
+          "placeId": "curated:drunken-route:cuba-leal",
+          "name": "Cuba Leal",
+          "lat": 56.324527,
+          "lon": 44.002119
+        },
+        {
+          "placeId": "curated:drunken-route:berloga",
+          "name": "Берлога",
+          "lat": 56.322770,
+          "lon": 44.000935
+        },
+        {
+          "placeId": "curated:drunken-route:dym-london",
+          "name": "Дым Лондон",
+          "lat": 56.321818,
+          "lon": 43.999440
+        },
+        {
+          "placeId": "curated:drunken-route:kommunalka",
+          "name": "Коммуналка",
+          "lat": 56.319723,
+          "lon": 43.997990
+        }
+      ]
+    }
+  ]
+}

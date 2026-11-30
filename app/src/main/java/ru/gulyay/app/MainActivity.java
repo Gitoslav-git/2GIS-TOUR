@@ -294,7 +294,22 @@ public final class MainActivity extends Activity {
         umaTurmanModeCard.setScaleType(ImageView.ScaleType.FIT_CENTER);
         umaTurmanModeCard.setBackground(UiKit.rounded(UiKit.GREEN_DARK, 22, this));
         umaTurmanModeCard.setClipToOutline(true);
-        umaTurmanModeCard.setContentDescription("Ума Турман. Эксклюзивные экскурсии. Скоро");
+        umaTurmanModeCard.setClickable(true);
+        umaTurmanModeCard.setFocusable(true);
+        umaTurmanModeCard.setContentDescription("Ума Турман. Открыть каталог экскурсий");
+        umaTurmanModeCard.setOnClickListener(view -> {
+            if ("nizhny_novgorod".equals(selectedCityId())) {
+                Intent catalog = new Intent(this, UmaTurmanCatalogActivity.class);
+                catalog.putExtra(UmaTurmanCatalogActivity.EXTRA_SESSION_ID, sessionId());
+                if (currentStartLocationIsUsable()) {
+                    catalog.putExtra(UmaTurmanCatalogActivity.EXTRA_START_LAT, startLat);
+                    catalog.putExtra(UmaTurmanCatalogActivity.EXTRA_START_LON, startLon);
+                    catalog.putExtra(UmaTurmanCatalogActivity.EXTRA_START_ACCURACY,
+                            startAccuracyMeters);
+                }
+                startActivity(catalog);
+            }
+        });
         LinearLayout.LayoutParams umaModeParams = new LinearLayout.LayoutParams(
                 -1, modeCardHeight);
         umaModeParams.bottomMargin = UiKit.dp(this, 20);

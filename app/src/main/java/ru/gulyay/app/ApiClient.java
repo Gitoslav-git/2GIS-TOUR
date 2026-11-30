@@ -177,6 +177,9 @@ final class ApiClient {
         double startLat;
         double startLon;
         String startSource;
+        String routeType;
+        String curatedExcursionId;
+        String title;
 
         Result(boolean success, String message, String routeId, int routeVersion) {
             this(success, message, routeId, routeVersion, 0, null,
@@ -219,7 +222,12 @@ final class ApiClient {
             this.startLat = Double.NaN;
             this.startLon = Double.NaN;
             this.startSource = "LEGACY";
+            this.routeType = "GENERATED";
+            this.curatedExcursionId = null;
+            this.title = null;
         }
+
+        boolean isCurated() { return "CURATED".equals(routeType); }
     }
 
     static final class SearchResult {
@@ -262,6 +270,9 @@ final class ApiClient {
                     .put("requestedMinutes", route.requestedMinutes)
                     .put("totalDistanceMeters", route.totalDistanceMeters)
                     .put("startSource", route.startSource)
+                    .put("routeType", route.routeType)
+                    .put("curatedExcursionId", route.curatedExcursionId)
+                    .put("title", route.title)
                     .put("offlineSnapshotSavedAtElapsedMs", savedAtElapsedMillis)
                     .put("offlineSnapshotExpiresAtElapsedMs",
                             savedAtElapsedMillis + RouteSnapshotPolicy.OFFLINE_VIEW_WINDOW_MILLIS);
@@ -314,6 +325,9 @@ final class ApiClient {
             result.startLat = json.optDouble("startLat", Double.NaN);
             result.startLon = json.optDouble("startLon", Double.NaN);
             result.startSource = json.optString("startSource", "LEGACY");
+            result.routeType = json.optString("routeType", "GENERATED");
+            result.curatedExcursionId = json.optString("curatedExcursionId", null);
+            result.title = json.optString("title", null);
             result.routeGroupsEnabled = json.optBoolean("routeGroupsEnabled", false);
             result.legGeometries = snapshotRouteLegs(json.optJSONArray("legGeometries"));
             result.routeGroups = parseRouteGroups(json.optJSONArray("routeGroups"), true);
@@ -580,6 +594,23 @@ final class ApiClient {
         return send("/v1/routes", payload, sessionId, cityId);
     }
 
+    static Result createCuratedRoute(String excursionId, String sessionId,
+                                     Double startLat, Double startLon,
+                                     Double accuracyMeters) throws Exception {
+        JSONObject payload = new JSONObject();
+        payload.put("deviceSessionId", sessionId);
+        if (startLat != null && startLon != null) {
+            JSONObject location = new JSONObject();
+            location.put("lat", startLat);
+            location.put("lon", startLon);
+            location.put("accuracyMeters", accuracyMeters == null
+                    ? 100.0 : Math.max(0.0, accuracyMeters));
+            payload.put("startLocation", location);
+        }
+        return send("/v1/curated-excursions/" + excursionId + "/routes", payload,
+                sessionId, "nizhny_novgorod");
+    }
+
     static JSONObject createRoutePayload(String cityId, String query, String sessionId,
                                          Double startLat, Double startLon,
                                          Double accuracyMeters, JSONObject filters)
@@ -696,6 +727,9 @@ final class ApiClient {
         target.startLat = source.startLat;
         target.startLon = source.startLon;
         target.startSource = source.startSource;
+        target.routeType = source.routeType;
+        target.curatedExcursionId = source.curatedExcursionId;
+        target.title = source.title;
         return target;
     }
 
@@ -1278,6 +1312,9 @@ final class ApiClient {
             result.startLon = response.getDouble("startLon");
         }
         result.startSource = response.optString("startSource", "LEGACY");
+        result.routeType = response.optString("routeType", "GENERATED");
+        result.curatedExcursionId = response.optString("curatedExcursionId", null);
+        result.title = response.optString("title", null);
         result.routeGroupsEnabled = response.optBoolean("routeGroupsEnabled", false);
         result.routeGroups = parseRouteGroups(response.optJSONArray("routeGroups"), false);
         JSONArray legs = response.optJSONArray("legs");

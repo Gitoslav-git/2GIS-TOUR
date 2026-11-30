@@ -795,7 +795,7 @@ public final class MapActivity extends ComponentActivity {
     }
 
     private void openRouteChat() {
-        if (isReadOnlyView() || route == null || route.routeId == null) return;
+        if (isReadOnlyView() || route == null || route.routeId == null || route.isCurated()) return;
         Intent chat = new Intent(this, RouteChatActivity.class);
         chat.putExtra(RouteChatActivity.EXTRA_CITY, routeCityId());
         chat.putExtra(RouteChatActivity.EXTRA_SESSION, getIntent().getStringExtra(EXTRA_SESSION_ID));
@@ -1526,8 +1526,11 @@ public final class MapActivity extends ComponentActivity {
             showWalkStatus();
             return;
         }
-        screenTitle.setText("Прогулка по " + cityName() + "\nМаршрут построен");
-        routeSummary.setText(route.points.isEmpty() ? "Маршрут" : route.points.get(0).name);
+        screenTitle.setText(route.isCurated() && route.title != null
+                ? route.title : "Прогулка по " + cityName() + "\nМаршрут построен");
+        routeSummary.setText(route.isCurated()
+                ? "Готовая экскурсия • фиксированный порядок остановок"
+                : (route.points.isEmpty() ? "Маршрут" : route.points.get(0).name));
         String time = route.totalMinutes > 0 ? route.totalMinutes + " мин" : "время рассчитано";
         String distance = route.totalDistanceMeters > 0
                 ? String.format(java.util.Locale.US, " • %.1f км", route.totalDistanceMeters / 1000.0)
@@ -1540,8 +1543,10 @@ public final class MapActivity extends ComponentActivity {
         primaryAction.setText("▶");
         primaryAction.setTextColor(0xFFFFFFFF);
         primaryAction.setBackground(UiKit.rounded(UiKit.GREEN, 14, this));
-        editQuery.setEnabled(true);
-        editPoints.setEnabled(true);
+        editQuery.setVisibility(route.isCurated() ? View.GONE : View.VISIBLE);
+        editPoints.setVisibility(route.isCurated() ? View.GONE : View.VISIBLE);
+        editQuery.setEnabled(!route.isCurated());
+        editPoints.setEnabled(!route.isCurated());
         renderPointList(0);
     }
 
@@ -1685,7 +1690,8 @@ public final class MapActivity extends ComponentActivity {
     }
 
     private void enterPointEditing() {
-        if (isReadOnlyView() || route == null || !route.success || applyingPointChanges) return;
+        if (isReadOnlyView() || route == null || !route.success || route.isCurated()
+                || applyingPointChanges) return;
         if (walk != null && walk.success && "ACTIVE".equals(walk.status)) {
             pauseWalkForPointEditing();
             return;
@@ -2276,7 +2282,8 @@ public final class MapActivity extends ComponentActivity {
                 && walk.currentPointOrder <= route.points.size()) {
             pointName = route.points.get(walk.currentPointOrder - 1).name;
         }
-        screenTitle.setText("Прогулка по " + cityName() + "\nМаршрут запущен");
+        screenTitle.setText(route != null && route.isCurated() && route.title != null
+                ? route.title : "Прогулка по " + cityName() + "\nМаршрут запущен");
         routeSummary.setText(pointName);
         boolean visiting = "VISITING".equals(walk.phase) && walk.currentPointOrder > 0;
         if (!visiting) {
@@ -2321,8 +2328,11 @@ public final class MapActivity extends ComponentActivity {
             mapRouteSummary.setVisibility(View.VISIBLE);
             mapRouteSummary.setText("Прогулка на паузе");
         }
-        editQuery.setEnabled(active || paused);
-        editPoints.setEnabled(active || paused);
+        boolean editable = route == null || !route.isCurated();
+        editQuery.setVisibility(editable ? View.VISIBLE : View.GONE);
+        editPoints.setVisibility(editable ? View.VISIBLE : View.GONE);
+        editQuery.setEnabled(editable && (active || paused));
+        editPoints.setEnabled(editable && (active || paused));
         if ("COMPLETED".equals(walk.status) || "STOPPED".equals(walk.status)) {
             persistFinishedRoute();
             clearActiveWalk();
@@ -2459,6 +2469,10 @@ public final class MapActivity extends ComponentActivity {
     }
 
     private void syncPartnerOffer() {
+        if (route != null && route.isCurated()) {
+            invalidatePartnerOffer();
+            return;
+        }
         if (walk == null || !PartnerOfferRequestPolicy.eligible(
                 walk.status, walk.phase, walk.currentPointOrder)) {
             invalidatePartnerOffer();
@@ -3283,7 +3297,11 @@ public final class MapActivity extends ComponentActivity {
         double startLat = routeStartLat();
         double startLon = routeStartLon();
         boolean startsFromUser = "USER_GEO".equals(route.startSource);
-        if (!startsFromUser && Double.isFinite(startLat) && Double.isFinite(startLon)) {
+        boolean curatedStartIsFirstPoint = route.isCurated() && !route.points.isEmpty()
+                && Math.abs(startLat - route.points.get(0).lat) < 0.000001
+                && Math.abs(startLon - route.points.get(0).lon) < 0.000001;
+        if (!startsFromUser && !curatedStartIsFirstPoint
+                && Double.isFinite(startLat) && Double.isFinite(startLon)) {
             startMarkerImage = labeledPinImage(application, "S", "Старт маршрута", 0xFFFF8A34);
             routeMarkerImages.add(startMarkerImage);
             objects.addObject(new Marker(labeledMarkerOptions(startLat, startLon,

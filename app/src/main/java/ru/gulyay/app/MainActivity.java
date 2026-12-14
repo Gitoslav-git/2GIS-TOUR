@@ -274,9 +274,9 @@ public final class MainActivity extends Activity {
         int modeCardWidthDp = Math.max(280,
                 getResources().getConfiguration().screenWidthDp - 40);
         int modeCardHeight = UiKit.dp(this,
-                Math.round(modeCardWidthDp * 742f / 1878f));
+                Math.round(modeCardWidthDp * 660f / 2118f));
         ImageView customWalkModeCard = new ImageView(this);
-        customWalkModeCard.setImageResource(R.drawable.nizhny_custom_walk_mode);
+        customWalkModeCard.setImageResource(R.drawable.nizhny_custom_walk_mode_v2);
         customWalkModeCard.setScaleType(ImageView.ScaleType.FIT_CENTER);
         customWalkModeCard.setBackground(UiKit.rounded(0xFFF1FBF5, 22, this));
         customWalkModeCard.setClipToOutline(true);
@@ -290,13 +290,13 @@ public final class MainActivity extends Activity {
         nizhnyModeSelection.addView(customWalkModeCard, customModeParams);
 
         ImageView umaTurmanModeCard = new ImageView(this);
-        umaTurmanModeCard.setImageResource(R.drawable.nizhny_uma_turman_mode);
+        umaTurmanModeCard.setImageResource(R.drawable.nizhny_uma2rman_mode);
         umaTurmanModeCard.setScaleType(ImageView.ScaleType.FIT_CENTER);
         umaTurmanModeCard.setBackground(UiKit.rounded(UiKit.GREEN_DARK, 22, this));
         umaTurmanModeCard.setClipToOutline(true);
         umaTurmanModeCard.setClickable(true);
         umaTurmanModeCard.setFocusable(true);
-        umaTurmanModeCard.setContentDescription("Ума Турман. Открыть каталог экскурсий");
+        umaTurmanModeCard.setContentDescription("Uma2rman. Открыть каталог экскурсий");
         umaTurmanModeCard.setOnClickListener(view -> {
             if ("nizhny_novgorod".equals(selectedCityId())) {
                 Intent catalog = new Intent(this, UmaTurmanCatalogActivity.class);
